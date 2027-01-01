@@ -49,11 +49,25 @@ for b in claude security curl; do
   fi
 done
 ok "inside tmux, claude, security and curl are the sandbox stubs — nothing real can be reached"
-# Press ⏎ through the confirm menu: No is highlighted, so Up first to say Yes.
-yes(){ wait_for 'Yes' 30; k Up; k Enter; }
+# ⏎ on a confirm that starts on Yes (1.2.12). One that starts on No never matches, so a change
+# whose default slipped back to No does nothing here and its assertion fails.
+yes(){ wait_for '▶ Yes' 30 && k Enter; }
 popup_close(){ wait_for '⏎ close' 60 && k Enter; }
-# Put the cursor on an account by name: Home, then down until the ▶ row is it.
-goto(){ k Home; local i; for i in $(seq 1 20); do scr | grep -qE "▶ (● )? *$1( |\$)" && return 0; k Down; done; return 1; }
+# Wait until the view has acted on every key sent so far. It reads them in order, so once the
+# help has opened and closed, the earlier ones are done. On a loaded machine it can be seconds
+# behind, while a reload after r blocks it.
+settle(){ local _; for _ in 1 2 3; do k '?'; wait_for '⏎ close' 20 && { k Enter; wait_gone '⏎ close' 60; return; }; done; return 1; }
+# Put the cursor on an account by name: Home, then down until the ▶ row is it. The match has to
+# hold: a ↓ still waiting to be read would move the cursor off it. Then it starts again.
+# Home goes out only once the view is idle: sent during a reload it is read together with the
+# next key, as one escape sequence the view does not know, and both are dropped.
+goto(){ local here="▶ (● )? *$1( |\$)" i; for _ in 1 2 3; do
+    settle; k Home; settle
+    for i in $(seq 1 20); do
+      if scr | grep -qE "$here"; then settle; scr | grep -qE "$here" && return 0; break; fi
+      k Down
+    done
+  done; return 1; }
 
 section "it opens on your accounts"
 start
@@ -125,14 +139,18 @@ k Enter; wait_for 'refreshing usage' 15
 for _ in $(seq 1 240); do [ "$(grep -c '^args:' "$T_CURLED")" -ge 4 ] && ! scr | grep -q 'loading usage' && break; sleep 0.25; done
 [ "$(grep -c '^args:' "$T_CURLED")" = 4 ] && ok "…one usage call per signed-in account, four here" || no "$(grep -c '^args:' "$T_CURLED") usage calls"
 
-section "a confirm defaults to No"
+section "a confirm for a removal starts on No"
 goto alpha
 k Enter; wait_for 'Pause its 1 path' 15 && ok "⏎ opens what you can do with the account" || no "$(scr)"
-k Down; k Down; k Enter; wait_for 'Pause alpha.s 1 path' 15 && k Enter
-sleep 1; grep -q 'paused' "$M" && no "Enter on the confirm paused it — No was not the default" || ok "⏎ straight through the confirm changes nothing"
+for _ in 1 2 3 4 5; do k Down; done; k Enter
+wait_for 'Unbind all 1 path\(s\) from alpha' 15 && wait_for '▶ No' 5 && ok "unbinding asks, with No highlighted" || no "$(scr)"
+before=$(cat "$M"); k Enter; wait_gone 'Unbind all 1 path' 15
+[ "$(cat "$M")" = "$before" ] && ok "…so ⏎ straight through it removes nothing" || no "$(cat "$M")"
 
 section "an action runs the command, shows what it said, and the screen follows"
-k Enter; wait_for 'Pause its 1 path' 15; k Down; k Down; k Enter; yes
+k Enter; wait_for 'Pause its 1 path' 15; k Down; k Down; k Enter
+wait_for 'Pause alpha.s 1 path' 15 && wait_for '▶ Yes' 5 && ok "a change asks with Yes highlighted" || no "$(scr)"
+yes
 wait_for 'claude-account pause alpha' 60 && ok "the action's output appears, titled with the command it ran" || no "$(scr)"
 popup_close
 grep -qP "^$T/A\talpha\tpaused" "$M" 2>/dev/null || awk -F'\t' -v p="$T/A" '$1==p && $3=="paused"{f=1} END{exit !f}' "$M" \
@@ -155,6 +173,16 @@ goto beta; k Enter; wait_for 'Pause its 1 path.s. — they use alpha meanwhile' 
 k Escape; goto alpha
 k Enter; wait_for 'Stop using it' 15; k Down; k Enter; yes; popup_close
 wait_for 'this machine: \(global\)' 30 && [ ! -f "$T/profiles/.fallback" ] && ok "…and back to (global)" || no "$(scr | head -3)"
+
+section "moving a path to another account is ⏎ all the way"
+goto alpha; k Right; k Down; wait_for "▶ +└ $T/A" 10
+k Enter; wait_for 'Switch this path to another account' 15; k Down; k Enter
+wait_for "Switch .*/A to…" 15
+for _ in 1 2 3 4; do scr | grep -qE '▶ beta' && break; k Down; done
+k Enter; wait_for "Move .*/A to beta\?" 15 && wait_for '▶ Yes' 5 && ok "the move asks with Yes highlighted" || no "$(scr)"
+k Enter; wait_for 'claude-account switch .*/A beta' 60; popup_close
+awk -F'\t' -v p="$T/A" '$1==p && $2=="beta" && $3==""{f=1} END{exit !f}' "$M" && ok "…and ⏎ moves it" || no "$(cat "$M")"
+X switch "$T/A" alpha >/dev/null 2>&1; k r; goto alpha; wait_for "└ $T/A" 30; k Left
 
 section "a path pinned to (global) names the profile it goes back to"
 X switch "$T/B" global >/dev/null 2>&1

@@ -726,9 +726,10 @@ class App(object):
             elif c == curses.KEY_RESIZE:
                 continue
 
-    def confirm(self, question):
-        """Yes/No with No highlighted, so a stray Enter changes nothing."""
-        return self.menu(question, ["Yes", "No"], start=1) == 0
+    def confirm(self, question, default_no=False):
+        """Yes/No with Yes highlighted: you already picked the action, so Enter does it.
+        default_no is for what takes something away or overwrites it, and for a warning."""
+        return self.menu(question, ["Yes", "No"], start=1 if default_no else 0) == 0
 
     def ask(self, prompt, initial=""):
         """One line of text. Enter takes it, Esc cancels (returns None)."""
@@ -885,7 +886,7 @@ class App(object):
         if i is None:
             return
         if i == len(groups) + 1:
-            if self.confirm("Forget your own order? Groups and their members stay."):
+            if self.confirm("Forget your own order? Groups and their members stay.", default_no=True):
                 self.run(["order", "--reset"], quiet_ok=True)
             return
         if i == len(groups):
@@ -907,7 +908,7 @@ class App(object):
                 names[i], names[j] = names[j], names[i]
                 self.run(["order", "--groups"] + names, quiet_ok=True)
         elif k == 3:
-            if self.confirm("Delete the group %s? Its accounts are not touched." % g):
+            if self.confirm("Delete the group %s? Its accounts are not touched." % g, default_no=True):
                 self.run(["group", "--delete", g], quiet_ok=True)
 
     # ── reordering ──
@@ -986,7 +987,7 @@ class App(object):
             if signed or glob:
                 if self.confirm("Use %s for every path with no rule?" % name):
                     self.run(["use", t])
-            elif self.confirm("%s is not signed in, so every launch in a folder with no rule would warn. Use it anyway?" % name):
+            elif self.confirm("%s is not signed in, so every launch in a folder with no rule would warn. Use it anyway?" % name, default_no=True):
                 self.run(["use", t, "--force"])
         elif act == "use-global":
             if self.confirm("Send every path with no rule back to (global)?"):
@@ -1010,7 +1011,7 @@ class App(object):
                     self.expanded.add(name)
                     self.build()
         elif act == "unbind-all":
-            if self.confirm("Unbind all %d path(s) from %s? Its login stays, so add brings them back." % (len(paths), name)):
+            if self.confirm("Unbind all %d path(s) from %s? Its login stays, so add brings them back." % (len(paths), name), default_no=True):
                 self.run(["unbind", t, "--all"])
         elif act == "groups":
             self.groups_for(name)
@@ -1029,7 +1030,7 @@ class App(object):
                     self.run(["label", t, lbl.strip()], quiet_ok=True)
             elif k == 1:
                 self.run(["label", t, "--auto"])
-            elif k == 2 and self.confirm("Clear the recorded email of %s?" % name):
+            elif k == 2 and self.confirm("Clear the recorded email of %s?" % name, default_no=True):
                 self.run(["label", t], quiet_ok=True)
         elif act == "rename":
             new = self.ask("New name for the profile %s" % name, name)
@@ -1082,7 +1083,7 @@ class App(object):
             dest = self.pick_account("Switch %s to…" % tilde(p), exclude=None)
             if dest and self.confirm("Move %s to %s?" % (tilde(p), dest)):
                 self.run(["switch", p, target(dest)])
-        elif act == "unbind" and self.confirm("Unbind %s from %s? Its login stays." % (tilde(p), bound)):
+        elif act == "unbind" and self.confirm("Unbind %s from %s? Its login stays." % (tilde(p), bound), default_no=True):
             self.run(["unbind", p])
 
     def signin_options(self):
@@ -1130,7 +1131,7 @@ class App(object):
             f = self.ask("Write the export to", os.path.join(HOME, "claude-accounts.tsv"))
             if f:
                 f = os.path.expanduser(f.strip())
-                if os.path.exists(f) and not self.confirm("%s exists. Replace it?" % tilde(f)):
+                if os.path.exists(f) and not self.confirm("%s exists. Replace it?" % tilde(f), default_no=True):
                     return
                 rc, out = ca(["export"])
                 if rc == 0:
@@ -1154,7 +1155,7 @@ class App(object):
             self.run_in_terminal(["setup"])
         elif k == 1:
             self.run(["vscode-status", "install"])
-        elif k == 2 and self.confirm("Remove the status bar item from every editor?"):
+        elif k == 2 and self.confirm("Remove the status bar item from every editor?", default_no=True):
             self.run(["vscode-status", "remove"])
         elif k == 3:
             self.run(["vscode-status", "status"])

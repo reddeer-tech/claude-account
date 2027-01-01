@@ -103,7 +103,9 @@ by usage left or by when the sign-in ends, `r` fetches every account's usage aga
 the rest. The first item when you press Enter on an account refreshes just its usage, and the
 first item in `m` refreshes everyone's. Everything the commands below do
 can be done from there - each change runs the same `claude-account` command you would type and
-shows what it printed. Signing out and forgetting a profile ask you to type its name first. Piped
+shows what it printed. It asks first, with Yes already highlighted, so adding a path or moving
+it to another account is Enter all the way; where something is removed or overwritten, No is
+highlighted instead. Signing out and forgetting a profile ask you to type its name first. Piped
 or in a script, plain `claude-account` still prints `list`.
 
 ### Groups and order
